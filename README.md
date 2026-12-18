@@ -17,6 +17,15 @@ No Google Cloud project, no OAuth, no accounts.
 - **Join** opens the Meet / Zoom / Teams / Webex link pulled from the event.
 - **Snooze** (default 5 min) and **Dismiss**.
 - **Remind me in N min** — per-meeting one-off nudges (1 / 5 / 10 / 15 / 30).
+- **Per-calendar title filters** (menubar → **Calendars** → a calendar):
+  - *Alert keywords* — only events whose title contains one of them alert.
+  - *Skip keywords* — events whose title contains any of them never alert
+    (skips win over alert keywords). Handy for recurring meetings you don't
+    need nagging about. Shortcut: an upcoming meeting's submenu →
+    **Never alert for meetings like this…** opens that calendar's skip list
+    pre-filled with the meeting's title.
+  Matching is case-insensitive substring. Filtered-out events also drop out
+  of the menu's upcoming list.
 - **Settings**: lead time (at-start up to 5 min before), snooze length, and an
   "only meetings with a join link" filter.
 
@@ -82,7 +91,8 @@ of when the meeting actually starts.
 ## Settings & sharing across Macs
 
 Shareable settings (timing, sound, menu-bar style, launch-at-login, and your
-per-calendar enable/keyword choices) are stored as JSON at:
+per-calendar enable, alert-keyword, and skip-keyword choices) are stored as
+JSON at:
 
 ```
 ~/Library/Mobile Documents/com~apple~CloudDocs/settings/inmyface.json

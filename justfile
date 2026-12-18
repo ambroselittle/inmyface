@@ -4,7 +4,7 @@
 _default:
     @just --list
 
-# Build the release .app bundle (universal).
+# Build the release .app bundle.
 build:
     ./scripts/build.sh
 

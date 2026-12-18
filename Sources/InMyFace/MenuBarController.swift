@@ -205,6 +205,13 @@ final class MenuBarController {
                 self?.scheduler.addCustomNudge(for: meeting, minutes: m)
             })
         }
+        sub.addItem(.separator())
+        sub.addItem(ClosureMenuItem(title: "Never alert for meetings like this…") { [weak self] in
+            self?.editKeywords(.skip,
+                               calendarKey: meeting.calendarKey,
+                               calendarTitle: meeting.calendarTitle,
+                               adding: Preferences.keyword(fromTitle: meeting.title))
+        })
         item.submenu = sub
         return item
     }
@@ -242,14 +249,35 @@ final class MenuBarController {
         Preferences.calendarKey(source: cal.source?.title, title: cal.title)
     }
 
-    /// One calendar: a submenu with an enable toggle and keyword filter.
+    /// The two per-calendar title filters.
+    private enum KeywordList {
+        case alert   // only titles containing one of these alert
+        case skip    // titles containing any of these never alert
+
+        func words(for key: String) -> [String] {
+            switch self {
+            case .alert: return Preferences.includeKeywords(for: key)
+            case .skip: return Preferences.excludeKeywords(for: key)
+            }
+        }
+
+        func set(_ words: [String], for key: String) {
+            switch self {
+            case .alert: Preferences.setIncludeKeywords(words, for: key)
+            case .skip: Preferences.setExcludeKeywords(words, for: key)
+            }
+        }
+    }
+
+    /// One calendar: a submenu with an enable toggle and keyword filters.
     private func calendarItem(_ cal: EKCalendar) -> NSMenuItem {
         let id = key(for: cal)
         let enabled = Preferences.isCalendarEnabled(id)
-        let keywords = Preferences.keywords(for: id)
+        let alertWords = KeywordList.alert.words(for: id)
+        let skipWords = KeywordList.skip.words(for: id)
 
         var title = cal.title
-        if !keywords.isEmpty { title += " — filtered" }
+        if !alertWords.isEmpty || !skipWords.isEmpty { title += " — filtered" }
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.state = enabled ? .on : .off
 
@@ -263,36 +291,64 @@ final class MenuBarController {
         sub.addItem(toggle)
 
         sub.addItem(.separator())
-        let status = NSMenuItem(
-            title: keywords.isEmpty ? "Alerts on: all events" : "Alerts on titles with: \(keywords.joined(separator: ", "))",
-            action: nil, keyEquivalent: ""
-        )
-        status.isEnabled = false
-        sub.addItem(status)
+        addKeywordSection(.alert, to: sub, cal: cal,
+                          status: alertWords.isEmpty
+                              ? "Alerts on: all events"
+                              : "Alerts on titles with: \(alertWords.joined(separator: ", "))",
+                          editTitle: "Set alert keywords…",
+                          clearTitle: alertWords.isEmpty ? nil : "Clear alert keywords (alert on all)")
 
-        sub.addItem(ClosureMenuItem(title: "Set alert keywords…") { [weak self] in
-            self?.editKeywords(for: cal)
-        })
-        if !keywords.isEmpty {
-            sub.addItem(ClosureMenuItem(title: "Clear keywords (alert on all)") { [weak self] in
-                Preferences.setKeywords([], for: id)
-                self?.scheduler.refresh()
-                self?.rebuild()
-            })
-        }
+        sub.addItem(.separator())
+        addKeywordSection(.skip, to: sub, cal: cal,
+                          status: skipWords.isEmpty
+                              ? "Skips: nothing"
+                              : "Skips titles with: \(skipWords.joined(separator: ", "))",
+                          editTitle: "Set skip keywords…",
+                          clearTitle: skipWords.isEmpty ? nil : "Clear skip keywords")
 
         item.submenu = sub
         return item
     }
 
-    /// Prompt for comma-separated keywords for a calendar.
-    private func editKeywords(for cal: EKCalendar) {
+    private func addKeywordSection(_ list: KeywordList, to sub: NSMenu, cal: EKCalendar,
+                                   status: String, editTitle: String, clearTitle: String?) {
+        let id = key(for: cal)
+        let statusItem = NSMenuItem(title: status, action: nil, keyEquivalent: "")
+        statusItem.isEnabled = false
+        sub.addItem(statusItem)
+
+        sub.addItem(ClosureMenuItem(title: editTitle) { [weak self] in
+            self?.editKeywords(list, calendarKey: id, calendarTitle: cal.title)
+        })
+        if let clearTitle {
+            sub.addItem(ClosureMenuItem(title: clearTitle) { [weak self] in
+                list.set([], for: id)
+                self?.scheduler.refresh()
+                self?.rebuild()
+            })
+        }
+    }
+
+    /// Prompt for a calendar's comma-separated alert or skip keywords,
+    /// optionally pre-filled with one more to add.
+    private func editKeywords(_ list: KeywordList, calendarKey: String, calendarTitle: String,
+                              adding extra: String? = nil) {
+        var current = list.words(for: calendarKey)
+        if let extra { current = Preferences.adding(extra, to: current) }
+
         let alert = NSAlert()
-        alert.messageText = "Alert keywords for “\(cal.title)”"
-        alert.informativeText = "Only events whose title contains one of these words will alert. Separate with commas. Leave blank to alert on all events in this calendar."
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
-        field.stringValue = Preferences.keywords(for: key(for: cal)).joined(separator: ", ")
-        field.placeholderString = "e.g. standup, 1:1, review"
+        switch list {
+        case .alert:
+            alert.messageText = "Alert keywords for “\(calendarTitle)”"
+            alert.informativeText = "Only events whose title contains one of these words will alert. Separate with commas. Leave blank to alert on all events in this calendar."
+            field.placeholderString = "e.g. standup, 1:1, review"
+        case .skip:
+            alert.messageText = "Skip keywords for “\(calendarTitle)”"
+            alert.informativeText = "Events whose title contains any of these words never alert, even if they match an alert keyword. Separate with commas. Leave blank to skip nothing."
+            field.placeholderString = "e.g. focus time, lunch, OOO"
+        }
+        field.stringValue = current.joined(separator: ", ")
         alert.accessoryView = field
         alert.addButton(withTitle: "Save")
         alert.addButton(withTitle: "Cancel")
@@ -305,7 +361,7 @@ final class MenuBarController {
             .split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
-        Preferences.setKeywords(words, for: key(for: cal))
+        list.set(words, for: calendarKey)
         scheduler.refresh()
         rebuild()
     }
