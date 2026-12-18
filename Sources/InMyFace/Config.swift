@@ -20,7 +20,12 @@ struct Config: Codable, Equatable {
     var disabledCalendars: [String] = []
 
     /// Per-calendar alert keywords, keyed by the same stable calendar key.
+    /// When a calendar has any, only titles containing one of them alert.
     var calendarKeywords: [String: [String]] = [:]
+
+    /// Per-calendar skip keywords: titles containing any of these never alert,
+    /// even when they also match an alert keyword.
+    var calendarExcludeKeywords: [String: [String]] = [:]
 
     // Tolerate partial / older files: every field falls back to its default.
     init() {}
@@ -39,6 +44,7 @@ struct Config: Codable, Equatable {
         launchAtLogin = v(.launchAtLogin, false)
         disabledCalendars = v(.disabledCalendars, [])
         calendarKeywords = v(.calendarKeywords, [:])
+        calendarExcludeKeywords = v(.calendarExcludeKeywords, [:])
     }
 }
 

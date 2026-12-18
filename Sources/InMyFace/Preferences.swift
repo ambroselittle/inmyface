@@ -105,27 +105,55 @@ enum Preferences {
         }
     }
 
-    static func keywords(for key: String) -> [String] {
+    /// Alert keywords: when non-empty, only titles containing one alert.
+    static func includeKeywords(for key: String) -> [String] {
         config.calendarKeywords[key] ?? []
     }
 
-    static func setKeywords(_ words: [String], for key: String) {
-        mutate {
-            if words.isEmpty { $0.calendarKeywords.removeValue(forKey: key) }
-            else { $0.calendarKeywords[key] = words }
-        }
+    static func setIncludeKeywords(_ words: [String], for key: String) {
+        mutate { $0.calendarKeywords[key] = words.isEmpty ? nil : words }
     }
 
-    /// True if this event title passes its calendar's keyword filter.
+    /// Skip keywords: titles containing any of these never alert.
+    static func excludeKeywords(for key: String) -> [String] {
+        config.calendarExcludeKeywords[key] ?? []
+    }
+
+    static func setExcludeKeywords(_ words: [String], for key: String) {
+        mutate { $0.calendarExcludeKeywords[key] = words.isEmpty ? nil : words }
+    }
+
+    /// True if this event title passes its calendar's keyword filters.
     static func titlePassesFilter(_ title: String, calendarKey: String) -> Bool {
-        titleMatches(title, keywords: keywords(for: calendarKey))
+        titlePasses(title,
+                    include: includeKeywords(for: calendarKey),
+                    exclude: excludeKeywords(for: calendarKey))
     }
 
-    /// Case-insensitive substring match; empty keywords always passes.
-    static func titleMatches(_ title: String, keywords: [String]) -> Bool {
-        guard !keywords.isEmpty else { return true }
+    /// Case-insensitive substring matching. An empty include list admits every
+    /// title; an exclude hit rejects a title even if it matched an include.
+    static func titlePasses(_ title: String, include: [String], exclude: [String]) -> Bool {
         let haystack = title.lowercased()
-        return keywords.contains { haystack.contains($0.lowercased()) }
+        let contains = { (word: String) in haystack.contains(word.lowercased()) }
+        return (include.isEmpty || include.contains(where: contains)) && !exclude.contains(where: contains)
+    }
+
+    /// `words` with `word` appended, trimmed, unless it is blank or already
+    /// present (ignoring case).
+    static func adding(_ word: String, to words: [String]) -> [String] {
+        let trimmed = word.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty,
+              !words.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame })
+        else { return words }
+        return words + [trimmed]
+    }
+
+    /// A keyword that matches this meeting title. Keyword lists are typed
+    /// comma-separated, so keep only the text before any comma: still a
+    /// substring of the title, and it can't split into stray keywords.
+    static func keyword(fromTitle title: String) -> String {
+        String(title.split(separator: ",", omittingEmptySubsequences: false).first ?? "")
+            .trimmingCharacters(in: .whitespaces)
     }
 
     // MARK: - Local runtime state (not shared)
