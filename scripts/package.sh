@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a fresh universal .app and zip it for copying to another Mac.
+# Build a fresh .app and zip it for copying to another Mac.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
